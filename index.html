@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stopwatch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:           #111111;
+    --text-pri:     #f5f5f0;
+    --text-sec:     #9a9a92;
+    --text-ter:     #666660;
+    --accent:       #e8e0d0;
+    --btn-start:    #f0ece4;
+    --btn-start-h:  #ffffff;
+    --btn-stop:     #2a1a1a;
+    --btn-stop-h:   #3a2020;
+    --btn-stop-txt: #d47070;
+    --btn-neu:      #1f1f1f;
+    --btn-neu-h:    #292929;
+    --divider:      #2b2b2b;
+    --lap-best:     #7ab8a0;
+    --lap-worst:    #c07070;
+    --font-mono:    'Courier Prime', 'Courier New', monospace;
+    --font-serif:   Georgia, serif;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text-pri);
+    font-family: var(--font-mono);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 0 16px 40px;
+  }
+
+  .app {
+    width: 460px;
+    min-height: 820px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* ── Header label ── */
+  .header-label {
+    margin-top: 42px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--text-sec);
+    text-transform: uppercase;
+  }
+
+  /* ── Clock ── */
+  .clock-area {
+    margin-top: 24px;
+    display: flex;
+    align-items: flex-end;
+    line-height: 1;
+    /* tab-size trick: use ch units on fixed containers so digits never shift */
+  }
+
+  .clock-main {
+    font-size: 92px;
+    font-weight: 700;
+    color: var(--text-pri);
+    /* Each digit slot = 1ch; MM:SS = 5 chars → 5ch, but we want right-aligned
+       so give a fixed width that fits both MM:SS and H:MM:SS */
+    width: 6ch;        /* wide enough for H:MM:SS without reflow */
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  .clock-frac {
+    font-size: 42px;
+    font-weight: 400;
+    color: var(--text-sec);
+    width: 3ch;        /* ".00" exactly */
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    padding-bottom: 16px; /* baseline-align with smaller text */
+  }
+
+  /* ── Toggle ── */
+  .toggle-row {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .toggle-row input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid var(--text-ter);
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+
+  .toggle-row input[type="checkbox"]:checked {
+    background: #333333;
+  }
+
+  .toggle-row input[type="checkbox"]:checked::after {
+    content: '';
+    display: block;
+    position: absolute;
+    left: 4px; top: 1px;
+    width: 5px; height: 9px;
+    border: 2px solid var(--accent);
+    border-top: none;
+    border-left: none;
+    transform: rotate(45deg);
+  }
+
+  .toggle-row span {
+    font-size: 15px;
+    color: var(--text-sec);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Divider ── */
+  .divider {
+    width: calc(100% - 88px);
+    height: 1px;
+    background: var(--divider);
+    margin-top: 34px;
+  }
+
+  /* ── Buttons ── */
+  .btn-row {
+    display: flex;
+    gap: 24px;
+    margin-top: 28px;
+  }
+
+  .btn {
+    width: 130px;
+    height: 52px;
+    border-radius: 26px;
+    border: none;
+    font-family: var(--font-serif);
+    font-size: 16px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+    outline: none;
+  }
+
+  .btn-left {
+    background: var(--btn-neu);
+    color: var(--text-sec);
+  }
+  .btn-left:hover { background: var(--btn-neu-h); }
+
+  .btn-right {
+    background: var(--btn-start);
+    color: #111111;
+  }
+  .btn-right:hover { background: var(--btn-start-h); }
+  .btn-right.stop {
+    background: var(--btn-stop);
+    color: var(--btn-stop-txt);
+  }
+  .btn-right.stop:hover { background: var(--btn-stop-h); }
+
+  /* ── Stats bar ── */
+  .stats-bar {
+    width: calc(100% - 96px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+    margin-bottom: 14px;
+  }
+
+  .stat-best  { font-size: 15px; color: var(--lap-best);  letter-spacing: 0.03em; }
+  .stat-worst { font-size: 15px; color: var(--lap-worst); letter-spacing: 0.03em; }
+
+  /* ── Lap header ── */
+  .lap-header {
+    width: calc(100% - 96px);
+    display: flex;
+    font-size: 15px;
+    color: var(--text-ter);
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+  }
+
+  .lh-num   { width: 40px; text-align: left; }
+  .lh-split { flex: 1;     text-align: right; padding-right: 12px; }
+  .lh-total { width: 120px; text-align: right; }
+
+  .divider-thin {
+    width: calc(100% - 88px);
+    height: 1px;
+    background: var(--divider);
+  }
+
+  /* ── Lap list ── */
+  .lap-list-wrap {
+    width: 100%;
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 30px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--divider) transparent;
+  }
+
+  .lap-list-wrap::-webkit-scrollbar { width: 6px; }
+  .lap-list-wrap::-webkit-scrollbar-track { background: transparent; }
+  .lap-list-wrap::-webkit-scrollbar-thumb {
+    background: var(--divider);
+    border-radius: 3px;
+  }
+  .lap-list-wrap::-webkit-scrollbar-thumb:hover { background: #3a3a3a; }
+
+  .lap-empty {
+    font-size: 13px;
+    color: var(--text-ter);
+    padding: 16px 0;
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+
+  .lap-row {
+    border-top: 1px solid var(--divider);
+  }
+
+  .lap-content {
+    display: flex;
+    align-items: center;
+    padding: 8px 4px;
+  }
+
+  .lap-num {
+    width: 40px;
+    font-size: 16px;
+    color: var(--text-sec);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .lap-split {
+    flex: 1;
+    font-size: 18px;
+    text-align: right;
+    padding-right: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lap-total {
+    width: 120px;
+    font-size: 18px;
+    color: var(--text-sec);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .col-pri   { color: var(--text-pri); }
+  .col-best  { color: var(--lap-best); }
+  .col-worst { color: var(--lap-worst); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header-label">S T O P W A T C H</div>
+
+  <!-- Clock -->
+  <div class="clock-area">
+    <span class="clock-main" id="clockMain">00:00</span>
+    <span class="clock-frac" id="clockFrac">.00</span>
+  </div>
+
+  <!-- Toggle -->
+  <label class="toggle-row">
+    <input type="checkbox" id="showCs" checked>
+    <span>Show centiseconds</span>
+  </label>
+
+  <div class="divider"></div>
+
+  <!-- Buttons -->
+  <div class="btn-row">
+    <button class="btn btn-left"  id="btnLeft"  onclick="lapOrReset()">Lap</button>
+    <button class="btn btn-right" id="btnRight" onclick="startStop()">Start</button>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <span class="stat-best"  id="statBest"></span>
+    <span class="stat-worst" id="statWorst"></span>
+  </div>
+
+  <!-- Lap header -->
+  <div class="lap-header">
+    <span class="lh-num">LAP</span>
+    <span class="lh-split">SPLIT</span>
+    <span class="lh-total">TOTAL</span>
+  </div>
+
+  <div class="divider-thin"></div>
+
+  <!-- Lap list -->
+  <div class="lap-list-wrap" id="lapList">
+    <div class="lap-empty" id="lapEmpty">No laps yet</div>
+  </div>
+
+</div>
+
+<script>
+  /* ── State ── */
+  let running     = false;
+  let startTime   = 0;
+  let elapsed     = 0;       // seconds (float)
+  let laps        = [];      // cumulative totals in seconds
+  let rafId       = null;
+
+  const elMain    = document.getElementById('clockMain');
+  const elFrac    = document.getElementById('clockFrac');
+  const elBtnL    = document.getElementById('btnLeft');
+  const elBtnR    = document.getElementById('btnRight');
+  const elBest    = document.getElementById('statBest');
+  const elWorst   = document.getElementById('statWorst');
+  const elList    = document.getElementById('lapList');
+  const elEmpty   = document.getElementById('lapEmpty');
+  const cbCs      = document.getElementById('showCs');
+
+  /* ── Timer loop ── */
+  function tick() {
+    const total = elapsed + (performance.now() / 1000 - startTime);
+    updateDisplay(total);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  /* ── Controls ── */
+  function startStop() {
+    if (!running) {
+      running = true;
+      startTime = performance.now() / 1000;
+      elBtnR.textContent = 'Stop';
+      elBtnR.classList.add('stop');
+      elBtnL.textContent = 'Lap';
+      elBtnL.style.color = 'var(--text-sec)';
+      rafId = requestAnimationFrame(tick);
+    } else {
+      elapsed += performance.now() / 1000 - startTime;
+      running = false;
+      cancelAnimationFrame(rafId);
+      elBtnR.textContent = 'Start';
+      elBtnR.classList.remove('stop');
+      elBtnL.textContent = 'Reset';
+      elBtnL.style.color = 'var(--text-pri)';
+    }
+  }
+
+  function lapOrReset() {
+    if (running) {
+      const total = elapsed + (performance.now() / 1000 - startTime);
+      laps.push(total);
+      renderLaps();
+    } else {
+      elapsed = 0;
+      laps = [];
+      updateDisplay(0);
+      renderLaps();
+      elBest.textContent  = '';
+      elWorst.textContent = '';
+      elBtnL.textContent  = 'Lap';
+      elBtnL.style.color  = 'var(--text-sec)';
+    }
+  }
+
+  cbCs.addEventListener('change', () => {
+    elFrac.style.display = cbCs.checked ? '' : 'none';
+  });
+
+  /* ── Display ── */
+  function updateDisplay(t) {
+    const h  = Math.floor(t / 3600);
+    const m  = Math.floor((t % 3600) / 60);
+    const s  = Math.floor(t % 60);
+    const cs = Math.floor((t * 100) % 100);
+
+    elMain.textContent = h > 0
+      ? `${h}:${pad(m)}:${pad(s)}`
+      : `${pad(m)}:${pad(s)}`;
+
+    elFrac.textContent = `.${pad(cs)}`;
+  }
+
+  function fmt(t) {
+    const h  = Math.floor(t / 3600);
+    const m  = Math.floor((t % 3600) / 60);
+    const s  = Math.floor(t % 60);
+    const cs = Math.floor((t * 100) % 100);
+    const base = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    return `${base}.${pad(cs)}`;
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  /* ── Lap rendering ── */
+  function renderLaps() {
+    elList.innerHTML = '';
+
+    if (laps.length === 0) {
+      const emp = document.createElement('div');
+      emp.className = 'lap-empty';
+      emp.textContent = 'No laps yet';
+      elList.appendChild(emp);
+      return;
+    }
+
+    const splits = laps.map((v, i) => i === 0 ? v : v - laps[i - 1]);
+    const minSplit = Math.min(...splits);
+    const maxSplit = Math.max(...splits);
+    const bestI  = splits.indexOf(minSplit);
+    const worstI = splits.indexOf(maxSplit);
+
+    elBest.textContent  = `↑ best   ${fmt(minSplit)}`;
+    elWorst.textContent = `↓ worst  ${fmt(maxSplit)}`;
+
+    for (let i = laps.length - 1; i >= 0; i--) {
+      const n     = i + 1;
+      const total = laps[i];
+      const split = splits[i];
+
+      const splitClass = i === bestI  ? 'col-best'
+                       : i === worstI ? 'col-worst'
+                       :                'col-pri';
+
+      const row = document.createElement('div');
+      row.className = 'lap-row';
+
+      row.innerHTML = `
+        <div class="lap-content">
+          <span class="lap-num">${pad(n)}</span>
+          <span class="lap-split ${splitClass}">${fmt(split)}</span>
+          <span class="lap-total">${fmt(total)}</span>
+        </div>`;
+
+      elList.appendChild(row);
+    }
+  }
+
+  /* ── Init ── */
+  updateDisplay(0);
+</script>
+</body>
+</html>
